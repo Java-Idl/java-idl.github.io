@@ -5,20 +5,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Javagar Prasath B</title>
-  <meta name="description" content="Security tools, encryption utilities, and browser experiments by Javagar.">
-  <meta name="author" content="Javagar">
+  <meta name="description" content="Javagar Prasath B — Cybersecurity undergraduate. Projects in security engineering, DevSecOps, reverse engineering, privacy and software development.">
+  <meta name="author" content="Javagar Prasath B">
   <meta property="og:title" content="Javagar Prasath B">
-  <meta property="og:description" content="Security tools, encryption utilities, and browser experiments by Javagar.">
+  <meta property="og:description" content="Javagar Prasath B — Cybersecurity undergraduate. Projects in security engineering, DevSecOps, reverse engineering, privacy and software development.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://java-idl.github.io">
   <meta property="og:image" content="pub/favicon.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Javagar Prasath B">
-  <meta name="twitter:description" content="Security tools, encryption utilities, and browser experiments by Javagar.">
+  <meta name="twitter:description" content="Javagar Prasath B — Cybersecurity undergraduate. Projects in security engineering, DevSecOps, reverse engineering, privacy and software development.">
   <meta name="theme-color" content="#0f0d09">
   <meta name="apple-mobile-web-app-capable" content="yes">
 
-  <link rel="icon" type="image/png" href="pub\favicon.png">
+  <link rel="icon" type="image/png" href="pub/favicon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -27,7 +27,7 @@
     <div class="shell__main">
       <header class="shell__bar" aria-label="Controls">
         <div class="shell__brand">
-          <img src="pub\favicon.png" alt="" class="brand-logo" />
+          <img src="pub/favicon.png" alt="" class="brand-logo" />
           <h1 class="brand-name">Javagar Prasath B</h1>
         </div>
         <nav class="shell__chips" aria-label="Primary">
@@ -75,7 +75,7 @@
           <h2 class="panel-title" id="list-title">PROJECTS / 0</h2>
           <div class="panel-controls">
             <input type="text" id="list-search" class="list-search" placeholder="Filter projects..."
-              aria-label="Filter projects by name" />
+              aria-label="Filter projects by name, description or technology" />
             <button type="button" id="btn-list-close" class="panel-btn panel-btn--close" aria-label="Close project list"
               title="Close project list">✕</button>
           </div>
@@ -111,11 +111,16 @@
             title="Close preview">✕</button>
         </div>
       </header>
-      <div id="preview-content-wrapper" class="panel-content state-loading">
+      <section id="project-summary" class="project-summary" aria-label="Project details">
+        <p id="project-description" class="project-description"></p>
+        <p id="project-technologies" class="project-technologies"></p>
+        <a id="project-repository" class="panel-btn hidden" target="_blank" rel="noopener noreferrer">GITHUB REPOSITORY</a>
+      </section>
+      <div id="preview-content-wrapper" class="panel-content state-loading hidden">
         <iframe id="preview-frame" class="panel-frame" title="Project Preview Frame"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
         <div id="preview-status" class="frame-status" role="status">
-          <div id="preview-status-bar" class="status-bar loading" />
+          <div id="preview-status-bar" class="status-bar loading"></div>
           <span id="preview-status-text">ESTABLISHING LINK...</span>
         </div>
       </div>

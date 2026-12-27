@@ -229,6 +229,7 @@ h4 {
 
 /* ====== Sphere scene ====== */
 .scene-host {
+  isolation: isolate;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -497,6 +498,35 @@ h4 {
   }
 }
 
+/* Project details use the existing side panel and gold/charcoal tokens. */
+.project-summary {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: var(--panel-bg);
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.project-summary--with-preview {
+  flex: 0 1 auto;
+  max-height: 48%;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.project-description {
+  margin: 0 0 0.8em;
+}
+.project-technologies {
+  margin: 0 0 1.2em;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.project-summary .panel-btn {
+  margin-top: 0.15em;
+}
+
 /* ====== About panel markdown ====== */
 .about-markdown {
   padding: 28px 28px 56px;
@@ -505,11 +535,13 @@ h4 {
   font-size: 1rem;
   line-height: 1.8;
   max-width: min(720px, 60ch);
+  overflow-wrap: anywhere;
 }
 
 .about-markdown h1,
 .about-markdown h2,
-.about-markdown h3 {
+.about-markdown h3,
+.about-markdown h4 {
   color: var(--accent);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -811,16 +843,31 @@ h4 {
     min-height: 44px; /* restored to WCAG 2.5.5 minimum (H1) */
   }
 
+  .shell__main {
+    min-height: 0;
+  }
+
   .list-sheet {
     position: static !important;
     display: flex !important; /* overrides .hidden */
     max-height: none !important;
     height: auto !important;
+    min-height: 0;
+    overflow: hidden;
     flex: 1;
     border: none !important;
     background: transparent !important;
     animation: none !important;
     box-shadow: none !important;
+  }
+
+  .shell--panel-open .list-sheet {
+    display: none !important;
+  }
+
+  .list-grid {
+    min-height: 0;
+    flex: 1;
   }
 
   .list-sheet .panel-header {
@@ -836,6 +883,10 @@ h4 {
 
   .about-markdown {
     padding: 16px 16px 36px;
+  }
+
+  .project-summary {
+    padding: 16px;
   }
 }
 

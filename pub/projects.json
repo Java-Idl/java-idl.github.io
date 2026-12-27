@@ -1,62 +1,172 @@
 [
   {
+    "text": "DevSecOps Pipeline",
+    "url": "https://github.com/Java-Idl/javagar-devsecops",
+    "importance": "big",
+    "description": "Automates static application and infrastructure-as-code security checks before deployment. Includes pre-commit and CI security checks, hardened container configurations, and AWS infrastructure templates.",
+    "technologies": "Python · Terraform · AWS CloudFormation · Docker · Checkov · Semgrep · Bandit",
+    "repository": "https://github.com/Java-Idl/javagar-devsecops"
+  },
+  {
+    "text": "PeripheralShield",
+    "url": "https://github.com/Java-Idl/sem7_project",
+    "importance": "big",
+    "description": "Academic browser security extension designed to detect and defend against unauthorized peripheral reprogramming, rogue input injection and firmware tampering. Explores the security boundary between websites and connected hardware.",
+    "technologies": "JavaScript · Chromium Manifest V3 · WebHID · WebSerial",
+    "repository": "https://github.com/Java-Idl/sem7_project"
+  },
+  {
+    "text": "Universal OMM",
+    "url": "https://java-idl.github.io/universal-omm-webhid/",
+    "importance": "big",
+    "description": "Browser-native onboard memory manager for Logitech gaming mice. Uses reverse-engineered HID++ protocols to manage profiles, DPI, polling rate and lighting through WebHID.",
+    "technologies": "JavaScript · WebHID · HID++ 2.0/4.2",
+    "repository": "https://github.com/Java-Idl/universal-omm-webhid",
+    "demo": true,
+    "embed": true
+  },
+  {
+    "text": "Nessus & Grafana",
+    "url": "https://github.com/Java-Idl/grafana_vadash",
+    "importance": "big",
+    "description": "Containerized vulnerability management dashboard that parses Nessus CSV reports, normalizes the results into PostgreSQL and visualizes findings with Grafana.",
+    "technologies": "Python · PostgreSQL · Docker Compose · Grafana",
+    "repository": "https://github.com/Java-Idl/grafana_vadash"
+  },
+  {
+    "text": "NetDecoy",
+    "url": "https://github.com/Java-Idl/netdecoy",
+    "importance": "medium",
+    "description": "No-root Android security prototype that detects suspicious captive portals and DNS spoofing through differential network probes. Includes a controlled test harness.",
+    "technologies": "TypeScript · React Native · Kotlin · Python",
+    "repository": "https://github.com/Java-Idl/netdecoy"
+  },
+  {
+    "text": "EXIF Cleaner",
+    "url": "https://github.com/Java-Idl/exif_clean",
+    "importance": "medium",
+    "description": "Offline-first Android privacy tool for inspecting and removing image metadata and storing sensitive files in an encrypted vault.",
+    "technologies": "Kotlin · Android Keystore · AES-256-GCM",
+    "repository": "https://github.com/Java-Idl/exif_clean"
+  },
+  {
+    "text": "Browser History Analysis",
+    "url": "https://github.com/Java-Idl/cf_bhv",
+    "importance": "medium",
+    "description": "Digital forensics tool that turns browser history and timeline exports into navigational graphs and session timelines to help examine browsing activity.",
+    "technologies": "Python · SQLite · DBSCAN · Interactive visualization",
+    "repository": "https://github.com/Java-Idl/cf_bhv"
+  },
+  {
+    "text": "Digispark VAPT",
+    "url": "https://github.com/Java-Idl/digispark_rc",
+    "importance": "medium",
+    "description": "Academic vulnerability assessment and penetration testing capstone demonstrating the security risks of unauthorized USB peripherals in a controlled lab environment.",
+    "technologies": "ATtiny85 · C · PowerShell · Python",
+    "repository": "https://github.com/Java-Idl/digispark_rc"
+  },
+  {
+    "text": "WebHID USB Scanner",
+    "url": "https://java-idl.github.io/web_hid_usb_scanner/",
+    "importance": "medium",
+    "description": "Browser-based tool for discovering permitted USB and HID devices, inspecting their hardware descriptors and exploring device communication and security risks.",
+    "technologies": "JavaScript · WebHID · WebUSB",
+    "repository": "https://github.com/Java-Idl/web_hid_usb_scanner",
+    "demo": true,
+    "embed": true
+  },
+  {
+    "text": "Mini TLS",
+    "url": "https://github.com/Java-Idl/tls_imp",
+    "importance": "medium",
+    "description": "Educational implementation of a TLS-like protocol illustrating ephemeral key exchange, server authentication, key derivation and authenticated encryption. Not intended for production use.",
+    "technologies": "Python · Diffie-Hellman · Ed25519 · HKDF · AES-GCM",
+    "repository": "https://github.com/Java-Idl/tls_imp"
+  },
+  {
+    "text": "Zero-Bin",
+    "url": "https://zero-bin-nine.vercel.app/",
+    "importance": "medium",
+    "description": "Client-side encrypted pastebin that stores ciphertext on the server instead of plaintext. Encryption and decryption take place in the browser.",
+    "technologies": "TypeScript · Web Crypto API · AES-256-GCM",
+    "repository": "https://github.com/Java-Idl/zero-bin",
+    "demo": true,
+    "embed": false
+  },
+  {
+    "text": "Drone Fleet Management",
+    "url": "https://github.com/Java-Idl/dfms",
+    "importance": "medium",
+    "description": "Secure software engineering prototype for registering drones, assigning flight paths, monitoring telemetry and protecting fleet commands with authentication, access controls and spoofing detection.",
+    "technologies": "Python · SQLite / PostgreSQL · Docker · mTLS · HMAC",
+    "repository": "https://github.com/Java-Idl/dfms"
+  },
+  {
+    "text": "Craftcha Guard",
+    "url": "https://github.com/Java-Idl/craftcha-guard",
+    "importance": "small",
+    "description": "Experimental human verification web application using a crafting puzzle instead of a traditional CAPTCHA challenge.",
+    "technologies": "TypeScript · Web application",
+    "repository": "https://github.com/Java-Idl/craftcha-guard"
+  },
+  {
+    "text": "Compiler App",
+    "url": "https://github.com/Java-Idl/compiler_app",
+    "importance": "big",
+    "description": "Desktop compiler application that visualizes each stage of compilation, from lexical and semantic analysis through intermediate code, optimization, machine code and CPU simulation.",
+    "technologies": "Rust · Tauri · React · TypeScript",
+    "repository": "https://github.com/Java-Idl/compiler_app"
+  },
+  {
+    "text": "Emergency Resource Reallocation",
+    "url": "https://github.com/Java-Idl/emergency-negotiation",
+    "importance": "medium",
+    "description": "Multi-agent hospital resource allocation prototype that coordinates resource requests, evaluates competing needs and records allocation decisions for transparency.",
+    "technologies": "Cloudflare Workers · Durable Objects · D1 · SQLite",
+    "repository": "https://github.com/Java-Idl/emergency-negotiation"
+  },
+  {
+    "text": "Git2Doc",
+    "url": "https://git2doc.pages.dev/",
+    "importance": "medium",
+    "description": "Converts a public GitHub repository into a single Markdown document, gathering its directory structure and selected source files with filters and binary-file detection.",
+    "technologies": "JavaScript · GitHub API · Cloudflare Pages",
+    "repository": "https://github.com/Java-Idl/git2doc",
+    "demo": true,
+    "embed": false
+  },
+  {
+    "text": "Minecraft Server",
+    "url": "https://github.com/Java-Idl/minecraft",
+    "importance": "small",
+    "description": "Self-hosted game server infrastructure using containers, a WebSocket bridge, reverse proxy configuration and a voice chat service.",
+    "technologies": "Docker Compose · Nginx · PowerShell · WebSocket",
+    "repository": "https://github.com/Java-Idl/minecraft"
+  },
+  {
+    "text": "Smart Blob Engine",
+    "url": "https://java-idl.github.io/Smart-Blob-Engine/",
+    "importance": "medium",
+    "description": "Browser movement and animation engine that builds a platform graph from DOM elements and uses A* pathfinding to move an interactive blob.",
+    "technologies": "JavaScript · Canvas · A* pathfinding",
+    "repository": "https://github.com/Java-Idl/Smart-Blob-Engine",
+    "demo": true,
+    "embed": false
+  },
+  {
+    "text": "Royal Road to EPUB",
+    "url": "https://github.com/Java-Idl/rr2epub",
+    "importance": "small",
+    "description": "Python command-line utility for converting web novel chapters into EPUB, Markdown or text, including caching and resumable downloads.",
+    "technologies": "Python · EPUB · CLI",
+    "repository": "https://github.com/Java-Idl/rr2epub"
+  },
+  {
     "text": "TOTP Research",
     "url": "https://totp-research.kudos-kebab-kept.workers.dev/",
-    "importance": "big"
-  },
-  {
-    "text": "Authenticator",
-    "url": "https://authenticator.kudos-kebab-kept.workers.dev/",
-    "importance": "big"
-  },
-  {
-    "text": "Neon Blob Jump",
-    "url": "https://neon-blob-jump.kudos-kebab-kept.workers.dev/",
-    "importance": "small"
-  },
-  {
-    "text": "Encrypt Tool",
-    "url": "https://java-idl.github.io/Encrypt/",
-    "importance": "big"
-  },
-  {
-    "text": "Smart Blob",
-    "url": "https://java-idl.github.io/Smart-Blob-Engine/",
-    "importance": "big"
-  },
-  {
-    "text": "Dorks",
-    "url": "https://javagar-dork.vercel.app/",
-    "importance": "medium"
-  },
-  {
-    "text": "Hacker and Sleeper",
-    "url": "https://hackerandsleeper.vercel.app/",
-    "importance": "medium"
-  },
-  {
-    "text": "Zero Bin",
-    "url": "https://zero-bin-nine.vercel.app/",
-    "importance": "big"
-  },
-  {
-    "text": "Image Convertor",
-    "url": "https://javagar-convertor.vercel.app/",
-    "importance": "big"
-  },
-  {
-    "text": "Terminal Pastebin",
-    "url": "https://terminal-pastebin.kudos-kebab-kept.workers.dev/",
-    "importance": "medium"
-  },
-  {
-    "text": "Attendance",
-    "url": "https://java-idl.github.io/recoverySim/",
-    "importance": "small"
-  },
-  {
-    "text": "WebHID Scanner",
-    "url": "https://java-idl.github.io/web_hid_usb_scanner/",
-    "importance": "medium"
+    "importance": "medium",
+    "description": "Exploration of time-based one-time passwords (TOTP) and their role in authentication.",
+    "demo": true,
+    "embed": false
   }
 ]

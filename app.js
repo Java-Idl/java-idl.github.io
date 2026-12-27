@@ -83,6 +83,10 @@ const previewFrame = document.getElementById("preview-frame");
 const previewContentWrapper = document.getElementById("preview-content-wrapper");
 const previewStatusText = document.getElementById("preview-status-text");
 const previewStatusBar = document.getElementById("preview-status-bar");
+const projectSummaryEl = document.getElementById("project-summary");
+const projectDescriptionEl = document.getElementById("project-description");
+const projectTechnologiesEl = document.getElementById("project-technologies");
+const projectRepositoryEl = document.getElementById("project-repository");
 
 const aboutPanelEl = document.getElementById("about-panel");
 const btnAboutClose = document.getElementById("btn-about-close");
@@ -96,7 +100,8 @@ function enableFocusTrap(container) {
   const handleKeyDown = (e) => {
     if (e.key !== "Tab") return;
 
-    const focusables = Array.from(container.querySelectorAll(selectors));
+    const focusables = Array.from(container.querySelectorAll(selectors))
+      .filter(el => el.getClientRects().length > 0);
     if (focusables.length === 0) return;
 
     const first = focusables[0];
@@ -163,7 +168,7 @@ function updateShellState() {
   btnAboutToggle.setAttribute("aria-pressed", isAboutOpen);
 }
 
-// Select a project and load it in the iframe preview
+// Select a project, show its details and load a supported demo preview
 function handleSelectProject(project) {
   if (!lastActiveElement) {
     lastActiveElement = document.activeElement;
@@ -184,8 +189,7 @@ function handleSelectProject(project) {
   updateShellState();
   dismissOnboarding();
 
-  // Load preview iframe
-  loadIframe(project.safeUrl);
+  renderProjectDetails(project);
   sphere.setActive(project.id);
 
   // Focus close button inside panel
@@ -193,6 +197,38 @@ function handleSelectProject(project) {
     btnPreviewClose.focus();
     enableFocusTrap(previewPanelEl);
   }, 50);
+}
+
+// Render a project summary without relying on GitHub accepting iframe embeds.
+function renderProjectDetails(project) {
+  projectDescriptionEl.textContent = project.description;
+  projectTechnologiesEl.textContent = project.technologies;
+  projectTechnologiesEl.classList.toggle("hidden", !project.technologies);
+
+  const hasPreview = project.embed && Boolean(project.safeUrl);
+  projectSummaryEl.classList.toggle("project-summary--with-preview", hasPreview);
+  previewContentWrapper.classList.toggle("hidden", !hasPreview);
+  btnPreviewRetry.classList.toggle("hidden", !hasPreview);
+  btnPreviewFullscreen.classList.toggle("hidden", !hasPreview);
+
+  // Keep direct links available even if an embedded demo cannot load.
+  btnPreviewOpenFull.textContent = project.demo ? "OPEN DEMO" : "GITHUB REPO";
+  btnPreviewOpenFull.setAttribute("aria-label", project.demo ? "Open demo in new tab" : "Open GitHub repository in new tab");
+  btnPreviewOpenFull.href = project.safeUrl;
+
+  const hasSeparateRepository = Boolean(project.repository && project.demo);
+  projectRepositoryEl.classList.toggle("hidden", !hasSeparateRepository);
+  if (hasSeparateRepository) projectRepositoryEl.href = project.repository;
+  else projectRepositoryEl.removeAttribute("href");
+
+  if (hasPreview) loadIframe(project.safeUrl);
+  else clearPreview();
+}
+
+function clearPreview() {
+  if (timeoutId) clearTimeout(timeoutId);
+  timeoutId = null;
+  if (previewFrame.hasAttribute("src")) previewFrame.removeAttribute("src");
 }
 
 // Load iframe source and handle status updates
@@ -207,22 +243,19 @@ function loadIframe(url) {
 
   btnPreviewRetry.disabled = false;
   setPreviewLoadState("loading", "ESTABLISHING LINK...");
-  btnPreviewOpenFull.href = url;
-  btnPreviewOpenFull.classList.remove("is-disabled");
-  btnPreviewOpenFull.removeAttribute("aria-disabled");
-
   previewFrame.src = url;
 
   // Fail-safe load timeout
   timeoutId = setTimeout(() => {
     if (previewContentWrapper.classList.contains("state-loading")) {
-      setPreviewLoadState("error", "Unable to load preview. Try OPEN FULL.");
+      setPreviewLoadState("error", "Unable to load preview. Try OPEN DEMO.");
     }
   }, 6000);
 }
 
 function setPreviewLoadState(state, message = "") {
-  previewContentWrapper.className = `panel-content state-${state}`;
+  previewContentWrapper.classList.remove("state-loading", "state-loaded", "state-error");
+  previewContentWrapper.classList.add("state-" + state);
   previewStatusText.textContent = message;
 
   // Setup loading bar class
@@ -231,13 +264,15 @@ function setPreviewLoadState(state, message = "") {
 
 // Iframe onload handler
 previewFrame.addEventListener("load", () => {
+  if (!activeProject?.embed || !previewFrame.hasAttribute("src")) return;
   if (timeoutId) clearTimeout(timeoutId);
   setPreviewLoadState("loaded");
 });
 
 previewFrame.addEventListener("error", () => {
+  if (!activeProject?.embed || !previewFrame.hasAttribute("src")) return;
   if (timeoutId) clearTimeout(timeoutId);
-  setPreviewLoadState("error", "Unable to load preview. Try OPEN FULL.");
+  setPreviewLoadState("error", "Unable to load preview. Try OPEN DEMO.");
 });
 
 // Fullscreen API implementation
@@ -263,10 +298,9 @@ document.addEventListener("fullscreenchange", () => {
 
 // Close Preview Panel
 function closePreviewPanel() {
-  if (timeoutId) clearTimeout(timeoutId);
   activeProject = null;
+  clearPreview();
   previewPanelEl.classList.add("hidden");
-  previewFrame.src = "";
 
   updateShellState();
   sphere.setActive(null);
@@ -280,6 +314,7 @@ function openAboutPanel() {
     lastActiveElement = document.activeElement;
   }
   activeProject = null;
+  clearPreview();
   isAboutOpen = true;
   isListOpen = false;
 
@@ -322,6 +357,7 @@ function toggleListSheet() {
       lastActiveElement = document.activeElement;
     }
     isAboutOpen = false;
+    aboutPanelEl.classList.add("hidden");
     listSheetEl.classList.remove("hidden");
 
     // Focus search input
@@ -366,7 +402,8 @@ function renderProjectList(filterText = "") {
   const query = filterText.trim().toLowerCase();
 
   // Filter items
-  const filtered = projects.filter(p => !query || p.text.toLowerCase().includes(query));
+  const filtered = projects.filter(p => !query ||
+    [p.text, p.description, p.technologies].some(value => value.toLowerCase().includes(query)));
 
   // Clear existing items
   listGridEl.innerHTML = "";
@@ -464,7 +501,7 @@ btnAboutClose.addEventListener("click", closeAboutPanel);
 
 btnPreviewClose.addEventListener("click", closePreviewPanel);
 btnPreviewRetry.addEventListener("click", () => {
-  if (activeProject) loadIframe(activeProject.safeUrl);
+  if (activeProject?.embed) loadIframe(activeProject.safeUrl);
 });
 btnPreviewFullscreen.addEventListener("click", toggleFullscreen);
 
@@ -514,6 +551,11 @@ Promise.all([
       url: p.url,
       importance: p.importance || "medium",
       safeUrl: normalizeSafeUrl(p.url),
+      description: p.description || "",
+      technologies: p.technologies || "",
+      repository: normalizeSafeUrl(p.repository),
+      demo: Boolean(p.demo),
+      embed: Boolean(p.demo && p.embed),
     }));
 
     // Inject parsed about markdown
@@ -528,8 +570,8 @@ Promise.all([
       sceneEl: document.getElementById("scene-container"),
       projects: projects,
       connectionColor: connectionColor,
-      onSelect: (project) => {
-        handleSelectProject(project);
+      onSelect: (point) => {
+        handleSelectProject(projects[point.id]);
       },
     });
 
