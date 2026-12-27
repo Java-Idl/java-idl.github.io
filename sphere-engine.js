@@ -1,438 +1,159 @@
-export function normalizeSafeUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== "string") return null;
+function normalizeSafeUrl(e) {
+  if (!e || typeof e != "string") return null;
   try {
-    const parsed = new URL(rawUrl, window.location.href);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
-    return null;
+    const n = new URL(e, window.location.href);
+    return n.protocol === "http:" || n.protocol === "https:" ? n.href : null;
   } catch {
     return null;
   }
 }
-
-export class SphereEngine {
-  constructor(opts) {
-    this.opts = opts;
-    this.canvas = opts.canvas;
-    this.scene = opts.sceneEl;
-    const ctx = this.canvas.getContext("2d");
-    if (!ctx) throw new Error("2D context unavailable");
-    this.ctx = ctx;
-
-    this.config = {
-      sphereRadius: 280,
-      baseRotationSpeed: 0.0002,
-      mouseSensitivity: 0.000008,
-      dragSensitivity: 0.003,
-      perspective: 800,
-      connectionDistanceSq: 120 * 120,
-      targetFrameMs: 1000 / 45,
-      isPaused: false,
-    };
-
-    this.state = {
-      points: [],
-      connections: [],
-      focusedPoint: null,
-      currentRotX: 0,
-      currentRotY: 0,
-      lastFrameTime: 0,
-      isMouseOver: false,
-      mouseX: 0,
-      mouseY: 0,
-      width: 0,
-      height: 0,
-      cx: 0,
-      cy: 0,
-      loopId: 0,
-      pendingResizeFrame: 0,
-      needsRender: true,
-      isDragging: false,
-      lastPointerX: 0,
-      lastPointerY: 0,
-      dragVelocityX: 0,
-      dragVelocityY: 0,
-    };
-
-    this.listeners = [];
-    this.mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (this.mediaQuery.matches) this.config.isPaused = true;
-
-    this.state.mouseX = window.innerWidth / 2;
-    this.state.mouseY = window.innerHeight / 2;
-
-    this.initPoints(opts.projects);
-    this.resize();
-    this.attachListeners();
-    this.startLoop();
-  }
-
-  initPoints(projects) {
-    const total = projects.length;
-    this.state.points = projects.map((data, id) => {
-      const phi = Math.acos(1 - (2 * (id + 0.5)) / total);
-      const theta = Math.PI * (1 + Math.sqrt(5)) * (id + 0.5);
-      const safeUrl = data.safeUrl ?? null;
-
-      const element = document.createElement("a");
-      element.className = `node-link node-link--${data.importance || "medium"}`;
-      element.href = safeUrl || "#";
-      element.target = "_blank";
-      element.rel = "noopener noreferrer";
-      element.setAttribute("aria-label", `Open project: ${data.text}`);
-      element.textContent = data.text;
-
-      const nx = Math.sin(phi) * Math.cos(theta);
-      const ny = Math.sin(phi) * Math.sin(theta);
-      const nz = Math.cos(phi);
-
-      const point = {
-        id,
-        text: data.text,
-        url: data.url,
-        importance: data.importance || "medium",
-        safeUrl,
-        nx,
-        ny,
-        nz,
-        x: this.config.sphereRadius * nx,
-        y: this.config.sphereRadius * ny,
-        z: this.config.sphereRadius * nz,
-        screenX: 0,
-        screenY: 0,
-        alpha: 1,
-        element,
-      };
-
-      element.addEventListener("click", (event) => {
-        event.preventDefault();
-        this.select(point);
-      });
-
-      element.addEventListener("focus", () => {
-        this.setActive(point.id);
-      });
-
-      element.addEventListener("blur", () => {
-        const appEl = document.getElementById("app");
-        const isPanelOpen = appEl && appEl.classList.contains("shell--panel-open");
-        if (!isPanelOpen) {
-          setTimeout(() => {
-            if (
-              this.state.focusedPoint === point &&
-              (!document.activeElement || !document.activeElement.classList.contains("node-link"))
-            ) {
-              this.setActive(null);
-            }
-          }, 50);
+const clamp = (e, n) => Math.min(n, Math.max(-n, e));
+class SphereEngine {
+  constructor({ canvas: n, sceneEl: i, projects: t, decorate: s, onSelect: o, connectionColor: r, onMotion: l }) {
+    this.tick = (n2) => {
+      this.frame = 0;
+      const i2 = this.last ? Math.min(this.turn ? 0.065 : 0.033, (n2 - this.last) / 1e3) : 0;
+      if (this.last = n2, this.turn) {
+        const turn=this.turn;
+        const t=turn.t=Math.min(1,turn.t+i2/turn.duration);
+        // Closed-form damped spring. Apply its angular increment to every node.
+        const phase=8*t;
+        const progress=this.mediaQuery.matches ? t*t*(3-2*t) :
+          t===1 ? 1 : 1-Math.exp(-phase)*(Math.cos(phase)+Math.sin(phase));
+        this.rotate(turn.x,turn.y,turn.angle*(progress-turn.previous));
+        turn.previous=progress;
+        if(t===1)this.turn=null;
+      } else if (!this.paused && !this.drag) {
+        let t2 = 0.155;
+        if (this.steer && this.boost < 0.02) {
+          const s2 = Math.max(0, 1 - (n2 - this.steer.time) / 1250), o2 = this.steer.angle - this.heading;
+          this.heading += Math.atan2(Math.sin(o2), Math.cos(o2)) * (1 - Math.exp(-i2 * 6 * s2)), t2 += this.steer.power * s2 * 0.48, s2 || (this.steer = null);
         }
-      });
-
-      this.scene.appendChild(element);
-      return point;
-    });
-
-    const connections = [];
-    for (let i = 0; i < this.state.points.length; i++) {
-      const p1 = this.state.points[i];
-      for (let j = i + 1; j < this.state.points.length; j++) {
-        const p2 = this.state.points[j];
-        const dx = p1.x - p2.x;
-        const dy = p1.y - p2.y;
-        const dz = p1.z - p2.z;
-        const distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq < this.config.connectionDistanceSq) {
-          connections.push([i, j]);
-        }
+        this.rotate(Math.sin(this.heading), Math.cos(this.heading), i2 * (t2 + this.boost) * this.direction), this.boost *= Math.exp(-3.4 * i2);
       }
-    }
-    this.state.connections = connections;
-  }
-
-  setActive(projectId) {
-    const target = projectId === null ? null : this.state.points.find((p) => p.id === projectId) ?? null;
-    this.state.focusedPoint = target;
-    this.state.points.forEach((p) => {
-      p.element.classList.toggle("is-active", p === target);
+      this.draw(i2), this.turn || !this.paused && !this.drag ? this.wake() : this.last = 0;
+    };
+    this.canvas = n, this.ctx = n.getContext("2d"), this.color = r, this.mediaQuery = matchMedia("(prefers-reduced-motion: reduce)"), this.manualPause = this.mediaQuery.matches, this.onMotion = l, this.heading = Math.PI, this.direction = 1, this.boost = 0;
+    const u = t.length - 1;
+    this.points = t.map((c, d) => {
+      const a = c.profile ? 1.03 : Math.acos(1 - 2 * (d + 0.5) / u), m = c.profile ? 6.05 : Math.PI * (1 + Math.sqrt(5)) * (d + 0.5), h = document.createElement("a");
+      h.className = "node-link node-link--" + (c.importance || "medium"), h.href = c.safeUrl || "#about-panel", h.textContent = c.text, s(h, c);
+      const f = { id: d, element: h, x: Math.sin(a) * Math.cos(m), y: Math.sin(a) * Math.sin(m), z: Math.cos(a), dx: 0, dy: 0 };
+      return h.onclick = (p) => {
+        p.preventDefault(), o(f);
+      }, h.onfocus = () => {
+        !this.suppressFocus && h.matches(":focus-visible") && this.setActive(d);
+      }, i.append(h), f;
+    }), this.order = this.points.slice(), this.edges = [];
+    for (const c of this.points) for (const d of this.points) c.id < d.id && c.x * d.x + c.y * d.y + c.z * d.z > 0.908 && this.edges.push([c, d]);
+    this.input(n.parentElement), this.resize(), new ResizeObserver(() => this.resize()).observe(n), document.fonts.ready.then(() => this.resize()), document.addEventListener("visibilitychange", () => {
+      document.hidden ? (cancelAnimationFrame(this.frame), this.frame = 0, this.last = 0) : this.wake();
     });
-    this.config.isPaused = target !== null || this.mediaQuery.matches;
-    this.state.needsRender = true;
-    if (this.opts.onActiveChange) {
-      this.opts.onActiveChange(target);
-    }
-    if (target === null && !this.state.loopId) this.startLoop();
   }
-
-  resume() {
-    if (this.mediaQuery.matches) return;
-    this.config.isPaused = false;
-    if (!this.state.loopId) this.startLoop();
+  get paused() {
+    return !!this.focus || this.manualPause;
   }
-
-  select(point) {
-    this.setActive(point.id);
-    this.opts.onSelect(point);
+  setPaused(n) {
+    this.manualPause = n, this.setActive(null);
   }
-
-  rotatePoint(p, angleX, angleY) {
-    const cosY = Math.cos(angleY);
-    const sinY = Math.sin(angleY);
-    const nx1 = p.nx * cosY - p.nz * sinY;
-    const nz1 = p.nz * cosY + p.nx * sinY;
-
-    const cosX = Math.cos(angleX);
-    const sinX = Math.sin(angleX);
-    const ny1 = p.ny * cosX - nz1 * sinX;
-    const nz2 = nz1 * cosX + p.ny * sinX;
-
-    p.nx = nx1;
-    p.ny = ny1;
-    p.nz = nz2;
-  }
-
-  updateDOM(p) {
-    p.x = p.nx * this.config.sphereRadius;
-    p.y = p.ny * this.config.sphereRadius;
-    p.z = p.nz * this.config.sphereRadius;
-
-    const scale = this.config.perspective / (this.config.perspective - p.z);
-    p.screenX = p.x * scale;
-    p.screenY = p.y * scale;
-    p.alpha = Math.max(0.1, (p.z + this.config.sphereRadius) / (2 * this.config.sphereRadius));
-    p.element.style.transform = `translate3d(${p.screenX}px, ${p.screenY}px, 0) scale(${scale}) translate(-50%, -50%)`;
-    p.element.style.opacity = String(p.alpha);
-    p.element.style.zIndex = String(Math.floor(p.z + this.config.sphereRadius) + 100);
-  }
-
-  drawConnections() {
-    const { ctx } = this;
-    const { width, height, cx, cy, points, connections } = this.state;
-    ctx.clearRect(0, 0, width, height);
-    if (points.length < 2) return;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.strokeStyle = this.opts.connectionColor ?? "rgba(0, 229, 255, 0.22)";
-    ctx.lineWidth = 1;
-
-    for (let k = 0; k < connections.length; k++) {
-      const [i, j] = connections[k];
-      const p1 = points[i];
-      const p2 = points[j];
-      if (p1.alpha < 0.3 || p2.alpha < 0.3) continue;
-      ctx.beginPath();
-      ctx.moveTo(p1.screenX, p1.screenY);
-      ctx.lineTo(p2.screenX, p2.screenY);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  loop = (timestamp = 0) => {
-    if (document.hidden) {
-      this.state.loopId = 0;
-      return;
-    }
-
-    const elapsed = timestamp - this.state.lastFrameTime;
-    if (this.state.lastFrameTime !== 0 && elapsed < this.config.targetFrameMs) {
-      this.state.loopId = requestAnimationFrame(this.loop);
-      return;
-    }
-    this.state.lastFrameTime = timestamp;
-
-    let targetRotX = 0;
-    let targetRotY = 0;
-    const active = this.state.focusedPoint;
-    const isDragging = this.state.isDragging;
-    const hasMotionDriver = Boolean(active) || !this.config.isPaused || isDragging;
-
-    if (!hasMotionDriver && !this.state.needsRender) {
-      this.state.loopId = requestAnimationFrame(this.loop);
-      return;
-    }
-
-    if (isDragging) {
-      this.state.points.forEach((p) => {
-        this.updateDOM(p);
-      });
-      this.drawConnections();
-      this.state.dragVelocityX *= 0.8;
-      this.state.dragVelocityY *= 0.8;
-      this.state.needsRender = false;
-      this.state.loopId = requestAnimationFrame(this.loop);
-      return;
-    }
-
-    if (active) {
-      const k = 0.05;
-      targetRotY = Math.atan2(active.x, active.z) * k;
-      targetRotX = Math.atan2(active.y, active.z) * k;
-    } else if (!this.config.isPaused) {
-      if (this.state.isMouseOver) {
-        targetRotY = (this.state.mouseX - this.state.cx) * this.config.mouseSensitivity;
-        targetRotX = (this.state.mouseY - this.state.cy) * this.config.mouseSensitivity;
-      } else {
-        targetRotY = this.config.baseRotationSpeed;
+  // The cross product with +Z is (y, -x, 0). Use this axis for the shortest turn.
+  setActive(n) {
+    const i = this.points[n];
+    if (!(i && this.focus === i)) {
+      if (this.focus?.element.classList.remove("is-active"), this.focus = i, this.steer = this.turn = null, this.boost = 0, i) {
+        i.element.classList.add("is-active");
+        const t = Math.hypot(i.x, i.y), s = Math.atan2(t, i.z);
+        this.turn = { x: t > 1e-9 ? i.y / t : 0, y: t > 1e-9 ? -i.x / t : 1, angle: s, t: 0, previous: 0, duration: this.mediaQuery.matches ? .44 : .93 + .68*s/Math.PI };
       }
+      this.onMotion?.(), this.wake();
     }
-
-    this.state.currentRotX += (targetRotX - this.state.currentRotX) * 0.05;
-    this.state.currentRotY += (targetRotY - this.state.currentRotY) * 0.05;
-
-    this.state.points.forEach((p) => {
-      this.rotatePoint(p, this.state.currentRotX, this.state.currentRotY);
-      this.updateDOM(p);
-    });
-
-    this.drawConnections();
-    this.state.needsRender = false;
-    this.state.loopId = requestAnimationFrame(this.loop);
-  };
-
-  startLoop() {
-    if (document.hidden) return;
-    if (!this.state.loopId) this.state.loopId = requestAnimationFrame(this.loop);
   }
-
-  stopLoop() {
-    if (this.state.loopId) {
-      cancelAnimationFrame(this.state.loopId);
-      this.state.loopId = 0;
+  // Apply one axis-angle matrix to all points.
+  rotate(n, i, t) {
+    if (!t) return;
+    const s = Math.cos(t), o = Math.sin(t), r = 1 - s, l = s + n * n * r, u = s + i * i * r, c = n * i * r, d = n * o, a = i * o;
+    for (const m of this.points) {
+      const { x: h, y: f, z: p } = m;
+      m.x = l * h + c * f + a * p, m.y = c * h + u * f - d * p, m.z = d * f - a * h + s * p;
     }
-    this.state.lastFrameTime = 0;
   }
-
+  wake() {
+    !this.frame && !document.hidden && (this.frame = requestAnimationFrame(this.tick));
+  }
   resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
-
-    this.canvas.width = width * dpr;
-    this.canvas.height = height * dpr;
-
-    this.state.width = width;
-    this.state.height = height;
-    this.state.cx = width / 2;
-    this.state.cy = height / 2;
-    const minDim = Math.min(width, height);
-    const isMobile = width < 600;
-    this.config.sphereRadius = isMobile ? minDim * 0.25 : minDim * 0.36;
-
-    this.ctx.resetTransform();
-    this.ctx.scale(dpr, dpr);
-
-    this.state.needsRender = true;
+    const { canvas: n, ctx: i } = this, t = n.clientWidth, s = n.clientHeight;
+    if (!t || !s) return;
+    const o = n.closest(".shell--list-open"), r = Math.min(devicePixelRatio, 1.5);
+    this.w = t, this.h = s, this.radius = Math.min(t, s) * (t < 600 ? 0.29 : 0.36), this.spread = o ? Math.min(2.1, Math.max(1.42, t / s * 0.49)) : 1, this.stretch = Math.min(2.25, Math.max(1, s / t)), this.labelScale = o && t < 600 ? Math.max(0.69, Math.min(0.86, s / 425)) : 1, n.width = t * r, n.height = s * r, i.setTransform(r, 0, 0, r, t * r / 2, s * r / 2);
+    for (const l of this.points) l.width = l.element.offsetWidth, l.height = l.element.offsetHeight;
+    this.wake();
   }
-
-  scheduleResize = () => {
-    if (this.state.pendingResizeFrame) return;
-    this.state.pendingResizeFrame = requestAnimationFrame(() => {
-      this.state.pendingResizeFrame = 0;
-      this.resize();
-    });
-  };
-
-  attachListeners() {
-    const onMouseMove = (event) => {
-      this.state.mouseX = event.clientX;
-      this.state.mouseY = event.clientY;
-      this.state.isMouseOver = true;
-    };
-    const onMouseOut = () => {
-      this.state.isMouseOver = false;
-    };
-    const onVisibility = () => {
-      if (document.hidden) this.stopLoop();
-      else this.startLoop();
-    };
-
-    const onPointerDown = (event) => {
-      if (
-        event.target.closest(".node-link") ||
-        event.target.closest("button") ||
-        event.target.closest("input")
-      ) {
-        return;
-      }
-      this.state.isDragging = true;
-      this.state.lastPointerX = event.clientX;
-      this.state.lastPointerY = event.clientY;
-      this.state.dragVelocityX = 0;
-      this.state.dragVelocityY = 0;
-      try {
-        this.canvas.setPointerCapture(event.pointerId);
-      } catch (e) {
-        console.warn("setPointerCapture failed:", e);
-      }
-    };
-
-    const onPointerMove = (event) => {
-      if (this.state.isDragging) {
-        const dx = event.clientX - this.state.lastPointerX;
-        const dy = event.clientY - this.state.lastPointerY;
-        this.state.lastPointerX = event.clientX;
-        this.state.lastPointerY = event.clientY;
-
-        const angleY = -dx * this.config.dragSensitivity;
-        const angleX = -dy * this.config.dragSensitivity;
-
-        this.state.points.forEach((p) => {
-          this.rotatePoint(p, angleX, angleY);
-        });
-
-        this.state.dragVelocityY = angleY;
-        this.state.dragVelocityX = angleX;
-        this.state.needsRender = true;
-      } else {
-        this.state.mouseX = event.clientX;
-        this.state.mouseY = event.clientY;
-        this.state.isMouseOver = true;
-      }
-    };
-
-    const onPointerUp = (event) => {
-      if (this.state.isDragging) {
-        this.state.isDragging = false;
-        try {
-          this.canvas.releasePointerCapture(event.pointerId);
-        } catch (e) {
-          console.warn("releasePointerCapture failed:", e);
+  // Sweep occupied rows to find the nearest space for each label.
+  draw(n) {
+    const { order: i, ctx: t, w: s, h: o, radius: r } = this, l = r / Math.max(600, r * 2.4), u = 1 - Math.exp(-n * 22), c = [];
+    i.sort((d, a) => d === this.focus ? -1 : a === this.focus ? 1 : a.z - d.z);
+    for (let d = 0; d < i.length; d++) {
+      const a = i[d], m = 1 / (1 - l * a.z), h = m * this.labelScale;
+      a.hw = a.width * h / 2 + 3, a.hh = a.height * h / 2 + 3;
+      const f = Math.max(0, s / 2 - a.hw), p = Math.max(0, o / 2 - a.hh), b = clamp(a.x * r * m * this.spread, f), y = clamp(a.y * r * m * this.stretch, p);
+      let L = b, v = y, w = 1 / 0;
+      for (const D of [0, -1, 1, -2, 2]) {
+        const C = clamp(b + D * a.hw, f), I = 1.6 * (C - b) ** 2;
+        if (I >= w) continue;
+        let x = -p;
+        for (let M = 0; M <= c.length; M++) {
+          const g = c[M];
+          if (g && Math.abs(C - g.tx) >= a.hw + g.hw) continue;
+          const S = g ? g.top - a.hh : p;
+          if (x <= S) {
+            const k = Math.min(S, Math.max(x, y)), B = I + (k - y) ** 2;
+            if (B < w && (w = B, L = C, v = k), S >= y) break;
+          }
+          g && (x = Math.max(x, g.ty + g.hh + a.hh));
         }
-        this.state.currentRotY = this.state.dragVelocityY;
-        this.state.currentRotX = this.state.dragVelocityX;
+        if (w < 1) break;
       }
-    };
-
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseout", onMouseOut);
-    document.addEventListener("visibilitychange", onVisibility);
-
-    this.canvas.addEventListener("pointerdown", onPointerDown);
-    this.canvas.addEventListener("pointermove", onPointerMove);
-    this.canvas.addEventListener("pointerup", onPointerUp);
-    this.canvas.addEventListener("pointercancel", onPointerUp);
-
-    const ro = new ResizeObserver(() => this.scheduleResize());
-    ro.observe(this.canvas);
-
-    this.listeners.push(
-      () => window.removeEventListener("mousemove", onMouseMove),
-      () => window.removeEventListener("mouseout", onMouseOut),
-      () => document.removeEventListener("visibilitychange", onVisibility),
-      () => this.canvas.removeEventListener("pointerdown", onPointerDown),
-      () => this.canvas.removeEventListener("pointermove", onPointerMove),
-      () => this.canvas.removeEventListener("pointerup", onPointerUp),
-      () => this.canvas.removeEventListener("pointercancel", onPointerUp),
-      () => ro.disconnect()
-    );
+      a.tx = L, a.ty = v, a.top = v - a.hh;
+      let E = c.length;
+      for (; E && c[E - 1].top > a.top; ) E--;
+      c.splice(E, 0, a);
+      const P = this.turn ? a === this.focus ? Math.max(u, this.turn.t) : u : this.paused ? 1 : u || 1;
+      a.dx += (L - b - a.dx) * P, a.dy += (v - y - a.dy) * P, a.sx = b + a.dx, a.sy = y + a.dy;
+      const A = a.element.style;
+      A.transform = "translate3d(" + a.sx + "px," + a.sy + "px,0) translate(-50%,-50%) scale(" + h + ")", A.opacity = ((0.77 + 0.23 * a.z) * (a.element.activity || 1)).toFixed(3), A.zIndex = String(100 + i.length - d);
+    }
+    if (this.edges.length) {
+      t.clearRect(-s / 2, -o / 2, s, o), t.beginPath(), t.strokeStyle = this.color;
+      for (const [d, a] of this.edges) d.z > -0.4 && a.z > -0.4 && (t.moveTo(d.sx, d.sy), t.lineTo(a.sx, a.sy));
+      t.stroke();
+    }
   }
-
-  destroy() {
-    this.stopLoop();
-    this.listeners.forEach((fn) => fn());
-    this.listeners = [];
-    this.state.points.forEach((p) => p.element.remove());
-    this.state.points = [];
+  input(n) {
+    const i = this.canvas;
+    let t = 0;
+    n.addEventListener("wheel", (s) => {
+      if (s.ctrlKey || s.metaKey) return;
+      const o = (Math.abs(s.deltaY) >= Math.abs(s.deltaX) ? s.deltaY : s.deltaX) * (s.deltaMode === 1 ? 16 : s.deltaMode === 2 ? this.h : 1);
+      if (!o) return;
+      s.preventDefault();
+      const r = performance.now(), l = Math.sign(o), u = this.direction === l ? this.boost * 0.78 : 0, c = Math.abs(o) / Math.max(12, Math.min(65, r - t));
+      t = r, this.setPaused(false), this.direction = l, this.boost = Math.min(3.3, u + c * 0.72);
+    }, { passive: false }), i.onpointerdown = (s) => {
+      s.button !== 0 || !s.isPrimary || (this.setPaused(false), this.drag = s, i.setPointerCapture(s.pointerId));
+    }, i.onpointerup = i.onlostpointercapture = i.onpointercancel = () => {
+      this.drag = null, this.wake();
+    }, n.onpointermove = (s) => {
+      if (this.drag && this.drag.pointerId === s.pointerId) {
+        const o = s.clientX - this.drag.clientX, r = s.clientY - this.drag.clientY, l = Math.hypot(o, r);
+        if (!l) return;
+        this.drag = s, this.heading = Math.atan2(r, -o), this.direction = 1, this.rotate(r / l, -o / l, l * 3e-3), this.boost = Math.min(2.3, l * 0.102), this.wake();
+      } else if (!this.paused && s.pointerType === "mouse" && s.target === i && !s.buttons && this.boost < 0.02) {
+        const o = i.getBoundingClientRect(), r = (s.clientX - o.left) * 2 / o.width - 1, l = (s.clientY - o.top) * 2 / o.height - 1, u = Math.min(1, r * r + l * l);
+        this.steer = u < 0.017 ? null : { angle: Math.atan2(l * this.direction, -r * this.direction), power: u, time: performance.now() };
+      }
+    }, n.onpointerleave = () => {
+      this.steer = null;
+    };
   }
 }
+export { SphereEngine, normalizeSafeUrl };

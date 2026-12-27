@@ -1,8 +1,36 @@
 import { SphereEngine, normalizeSafeUrl } from "./sphere-engine.js";
 
 let projects = [];
+let tagFilter="",browse=[];
+const colors={fav:"#f198ae",security:"#efb754",cloud:"#88ba9e",hardware:"#d68872",privacy:"#92afdf",crypto:"#bc9bdc",software:"#bcc881",live:"#74d2d7"};
+const labels={fav:"Fav",security:"Security",cloud:"Cloud",hardware:"Hardware",privacy:"Privacy",crypto:"Crypto",software:"Software",live:"Live demo"};
+function styleNode(el,p){
+  if(p.profile){el.classList.add("profile");return;}
+  const n=p.tags.length;
+  el.style.setProperty("--strip","linear-gradient(90deg,"+p.tags.map((t,i)=>colors[t]+" "+(100*i/n)+"% "+(100*(i+1)/n)+"%").join(",")+")");
+  const days=(Date.now()-Date.parse(p.lastPushedAt))/86400000;
+  const score=p.lastPushedAt?Math.pow(.5,Math.max(0,days)/75):.25;
+  el.activity=.86+score*.14;
+  el.style.setProperty("--weight",(.15+score*1.65)+"px");
+  el.title=p.text+" · "+p.tags.map(t=>labels[t]).join(" / ");
+}
+function step(d){
+  if(!activeProject)return;
+  const set=browse.length>1 && browse.includes(activeProject)?browse:projects;
+  handleSelectProject(set[(set.indexOf(activeProject)+d+set.length)%set.length]);
+}
+function setupTags(){
+  document.getElementById("prev").onclick=()=>step(-1);
+  document.getElementById("next").onclick=()=>step(1);
+  const bar=document.getElementById("tags");
+  for(const key of ["",...Object.keys(colors)]){
+    const b=document.createElement("button");b.textContent=labels[key]||"All";b.style.setProperty("--color",colors[key]||"var(--foreground)");
+    b.setAttribute("aria-pressed",String(!key));
+    b.onclick=()=>{tagFilter=key;for(const t of bar.children)t.setAttribute("aria-pressed",String(t===b));renderProjectList(listSearchInput.value);};
+    bar.append(b);
+  }
+}
 
-// Shared inline-markdown renderer (bold + links)
 function applyInlineMarkdown(text) {
   return text
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
@@ -46,10 +74,6 @@ function parseMarkdown(md, headingOffset = 0) {
   return html;
 }
 
-// Local storage key for onboarding
-const ONBOARD_STORAGE_KEY = "orbit-onboard-seen";
-
-// State
 let activeProject = null; // Currently opened project in preview
 let hoveredProjectId = null;
 let isListOpen = false;
@@ -58,13 +82,9 @@ let timeoutId = null;
 let activeFocusTrapCleanup = null;
 let lastActiveElement = null;
 
-// DOM Elements
 const appEl = document.getElementById("app");
 const btnListToggle = document.getElementById("btn-list-toggle");
 const btnAboutToggle = document.getElementById("btn-about-toggle");
-
-const onboardHintEl = document.getElementById("onboard-hint");
-const btnOnboardDismiss = document.getElementById("btn-onboard-dismiss");
 
 const listSheetEl = document.getElementById("list-sheet");
 const listTitleEl = document.getElementById("list-title");
@@ -91,7 +111,6 @@ const projectRepositoryEl = document.getElementById("project-repository");
 const aboutPanelEl = document.getElementById("about-panel");
 const btnAboutClose = document.getElementById("btn-about-close");
 
-// Focus Trap Utility
 function enableFocusTrap(container) {
   if (activeFocusTrapCleanup) activeFocusTrapCleanup();
 
@@ -135,21 +154,37 @@ function disableFocusTrap() {
 
 function restoreFocus() {
   if (lastActiveElement && typeof lastActiveElement.focus === "function") {
-    lastActiveElement.focus();
+    sphere.suppressFocus=true;
+    (lastActiveElement.closest(".list-sheet, .side-panel") ? btnListToggle : lastActiveElement).focus({preventScroll:true});
+    sphere.suppressFocus=false;
   }
   lastActiveElement = null;
 }
 
-// Read CSS connection color
 const connectionColor = getComputedStyle(document.documentElement)
   .getPropertyValue("--accent-subtle")
   .trim() || undefined;
 
 let sphere = null;
+const motion=document.getElementById("motion");
+function showMotion(){
+  const label=sphere.paused?"Play orbit":"Pause orbit";
+  motion.title=label;
+  motion.setAttribute("aria-label",label);
+  motion.querySelector("path").setAttribute("d",sphere.paused?"M5 3L17 10L5 17Z":"M4 3H8V17H4ZM12 3H16V17H12Z");
+}
+function toggleOrbit(){
+  if(!sphere)return;
+  sphere.setPaused(!sphere.paused);
+  showMotion();
+}
+motion.addEventListener("click",toggleOrbit);
+document.addEventListener("pointerdown",e=>{
+  if(sphere?.focus && !e.target.closest("a,button,input,iframe,canvas,.list-sheet,.side-panel"))sphere.setPaused(false);
+});
 
-// Update shell class list based on open panels
 function updateShellState() {
-  // Reset open panel classes
+
   appEl.classList.remove("shell--panel-open", "shell--preview-open", "shell--about-open", "shell--list-open");
 
   if (activeProject) {
@@ -162,13 +197,12 @@ function updateShellState() {
     appEl.classList.add("shell--list-open");
   }
 
-  // Update button attributes
   btnListToggle.setAttribute("aria-pressed", isListOpen);
-  btnListToggle.textContent = isListOpen ? "CLOSE LIST" : "LIST";
+  btnListToggle.textContent = "LIST";
+  cycleKey="";cycleTarget=null;
   btnAboutToggle.setAttribute("aria-pressed", isAboutOpen);
 }
 
-// Select a project, show its details and load a supported demo preview
 function handleSelectProject(project) {
   if (!lastActiveElement) {
     lastActiveElement = document.activeElement;
@@ -177,29 +211,35 @@ function handleSelectProject(project) {
   isListOpen = false;
   isAboutOpen = false;
 
-  // Render project text
+  previewPanelEl.classList.toggle("compact", !project.embed);
+  appEl.classList.toggle("compact-open", !project.embed);
+  document.getElementById("date").textContent=project.lastPushedAt ? "Pushed "+new Date(project.lastPushedAt).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}) : "No push date";
+  document.getElementById("domains").replaceChildren(...project.tags.map(tag=>{
+    const el=document.createElement("span");el.textContent=labels[tag];el.style.color=colors[tag];return el;
+  }));
+  projectSummaryEl.scrollTop=0;
+  projectSummaryEl.getAnimations().forEach(x=>x.cancel());
+  if(!sphere.mediaQuery.matches)projectSummaryEl.animate([{opacity:.25,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:240});
+
   previewTitleEl.textContent = project.text;
   previewTitleEl.title = project.text;
 
-  // Set panel visible
   previewPanelEl.classList.remove("hidden");
   aboutPanelEl.classList.add("hidden");
   listSheetEl.classList.add("hidden");
 
   updateShellState();
-  dismissOnboarding();
 
   renderProjectDetails(project);
   sphere.setActive(project.id);
 
-  // Focus close button inside panel
   setTimeout(() => {
+    if(activeProject!==project)return;
     btnPreviewClose.focus();
     enableFocusTrap(previewPanelEl);
   }, 50);
 }
 
-// Render a project summary without relying on GitHub accepting iframe embeds.
 function renderProjectDetails(project) {
   projectDescriptionEl.textContent = project.description;
   projectTechnologiesEl.textContent = project.technologies;
@@ -211,7 +251,6 @@ function renderProjectDetails(project) {
   btnPreviewRetry.classList.toggle("hidden", !hasPreview);
   btnPreviewFullscreen.classList.toggle("hidden", !hasPreview);
 
-  // Keep direct links available even if an embedded demo cannot load.
   btnPreviewOpenFull.textContent = project.demo ? "OPEN DEMO" : "GITHUB REPO";
   btnPreviewOpenFull.setAttribute("aria-label", project.demo ? "Open demo in new tab" : "Open GitHub repository in new tab");
   btnPreviewOpenFull.href = project.safeUrl;
@@ -231,7 +270,6 @@ function clearPreview() {
   if (previewFrame.hasAttribute("src")) previewFrame.removeAttribute("src");
 }
 
-// Load iframe source and handle status updates
 function loadIframe(url) {
   if (timeoutId) clearTimeout(timeoutId);
 
@@ -245,7 +283,6 @@ function loadIframe(url) {
   setPreviewLoadState("loading", "ESTABLISHING LINK...");
   previewFrame.src = url;
 
-  // Fail-safe load timeout
   timeoutId = setTimeout(() => {
     if (previewContentWrapper.classList.contains("state-loading")) {
       setPreviewLoadState("error", "Unable to load preview. Try OPEN DEMO.");
@@ -258,11 +295,9 @@ function setPreviewLoadState(state, message = "") {
   previewContentWrapper.classList.add("state-" + state);
   previewStatusText.textContent = message;
 
-  // Setup loading bar class
   previewStatusBar.className = `status-bar ${state}`;
 }
 
-// Iframe onload handler
 previewFrame.addEventListener("load", () => {
   if (!activeProject?.embed || !previewFrame.hasAttribute("src")) return;
   if (timeoutId) clearTimeout(timeoutId);
@@ -275,7 +310,6 @@ previewFrame.addEventListener("error", () => {
   setPreviewLoadState("error", "Unable to load preview. Try OPEN DEMO.");
 });
 
-// Fullscreen API implementation
 async function toggleFullscreen() {
   try {
     const isFullscreen = document.fullscreenElement === previewPanelEl;
@@ -289,14 +323,12 @@ async function toggleFullscreen() {
   }
 }
 
-// Listen to fullscreen changes to update layout buttons
 document.addEventListener("fullscreenchange", () => {
   const isFullscreen = document.fullscreenElement === previewPanelEl;
   btnPreviewFullscreen.setAttribute("aria-pressed", isFullscreen);
   btnPreviewFullscreen.textContent = isFullscreen ? "EXIT FULL" : "FULLSCREEN";
 });
 
-// Close Preview Panel
 function closePreviewPanel() {
   activeProject = null;
   clearPreview();
@@ -308,7 +340,6 @@ function closePreviewPanel() {
   restoreFocus();
 }
 
-// Open About Panel
 function openAboutPanel() {
   if (!lastActiveElement) {
     lastActiveElement = document.activeElement;
@@ -323,16 +354,17 @@ function openAboutPanel() {
   listSheetEl.classList.add("hidden");
 
   updateShellState();
-  sphere.setActive(null);
+  sphere.setActive(projects.length);
 
   setTimeout(() => {
+    if(!isAboutOpen)return;
     btnAboutClose.focus();
     enableFocusTrap(aboutPanelEl);
   }, 50);
 }
 
-// Close About Panel
 function closeAboutPanel() {
+  sphere.setActive(null);
   isAboutOpen = false;
   aboutPanelEl.classList.add("hidden");
   updateShellState();
@@ -340,8 +372,8 @@ function closeAboutPanel() {
   restoreFocus();
 }
 
-// Close List Sheet
 function closeListSheet() {
+  sphere.setActive(null);
   isListOpen = false;
   listSheetEl.classList.add("hidden");
   updateShellState();
@@ -349,22 +381,22 @@ function closeListSheet() {
   restoreFocus();
 }
 
-// Toggle List Sheet
-function toggleListSheet() {
+function toggleListSheet(search=false) {
   isListOpen = !isListOpen;
   if (isListOpen) {
     if (!lastActiveElement) {
       lastActiveElement = document.activeElement;
     }
+    if(activeProject){activeProject=null;clearPreview();previewPanelEl.classList.add("hidden");}
+    sphere.setActive(null);
+    renderProjectList(listSearchInput.value);
     isAboutOpen = false;
     aboutPanelEl.classList.add("hidden");
     listSheetEl.classList.remove("hidden");
 
-    // Focus search input
-    setTimeout(() => {
-      listSearchInput.focus();
-      enableFocusTrap(listSheetEl);
-    }, 50);
+    enableFocusTrap(listSheetEl);
+    if(search){listSearchInput.focus();listSearchInput.select();}
+    else (listGridEl.querySelector(".list-item")||listSearchInput).focus();
   } else {
     closeListSheet();
     return; // updateShellState already called inside closeListSheet
@@ -372,43 +404,15 @@ function toggleListSheet() {
   updateShellState();
 }
 
-// Onboarding Hints Overlay
-function initOnboarding() {
-  const seen = localStorage.getItem(ONBOARD_STORAGE_KEY);
-  if (!seen) {
-    onboardHintEl.classList.remove("hidden");
-    // Announce to screen readers via always-present live region;
-    // elements transitioning from display:none don't self-announce via role=status.
-    srAnnouncerEl.textContent = "Tip: Click a node to open a project. Drag to rotate sphere. Use LIST for keyboard access.";
-  }
-}
-
-function dismissOnboarding() {
-  if (onboardHintEl.classList.contains("hidden") || onboardHintEl.classList.contains("onboard-hint--hiding")) {
-    return;
-  }
-
-  onboardHintEl.classList.add("onboard-hint--hiding");
-  localStorage.setItem(ONBOARD_STORAGE_KEY, "1");
-
-  setTimeout(() => {
-    onboardHintEl.classList.add("hidden");
-    onboardHintEl.classList.remove("onboard-hint--hiding");
-  }, 290);
-}
-
-// Populating and Filtering the Project List
 function renderProjectList(filterText = "") {
   const query = filterText.trim().toLowerCase();
 
-  // Filter items
-  const filtered = projects.filter(p => !query ||
-    [p.text, p.description, p.technologies].some(value => value.toLowerCase().includes(query)));
+  const filtered = projects.filter(p => (!tagFilter || p.tags.includes(tagFilter)) && (!query ||
+    [p.text, p.description, p.technologies,p.tags.map(t=>labels[t]).join(" ")].some(value => value.toLowerCase().includes(query))));
+  browse=filtered;
 
-  // Clear existing items
   listGridEl.innerHTML = "";
 
-  // Render list
   filtered.forEach(project => {
     const li = document.createElement("li");
     const button = document.createElement("button");
@@ -419,6 +423,7 @@ function renderProjectList(filterText = "") {
       button.setAttribute("aria-pressed", "true");
     }
 
+    styleNode(button,project);
     button.title = project.text;
     button.setAttribute("aria-label", `Open ${project.text}`);
 
@@ -434,13 +439,17 @@ function renderProjectList(filterText = "") {
     button.appendChild(spanText);
     button.appendChild(spanArrow);
 
-    // List item select click
     button.addEventListener("click", () => {
       handleSelectProject(project);
     });
 
-    // Hover triggers node highlights in sphere
-    button.addEventListener("mouseenter", () => {
+    button.addEventListener("focus",()=>{
+      hoveredProjectId=null;
+      listGridEl.querySelector(".search-match")?.classList.remove("search-match");
+      if(isListOpen) sphere.setActive(project.id);
+    });
+    button.addEventListener("pointermove", () => {
+      if(hoveredProjectId===project.id)return;
       hoveredProjectId = project.id;
       if (!activeProject) {
         sphere.setActive(project.id);
@@ -449,16 +458,16 @@ function renderProjectList(filterText = "") {
 
     button.addEventListener("mouseleave", () => {
       hoveredProjectId = null;
-      if (!activeProject) {
-        sphere.setActive(null);
-      }
+      if(!isListOpen || activeProject)return;
+      const selected=listGridEl.querySelector(".list-item:focus, .search-match");
+      const index=Array.from(listGridEl.querySelectorAll(".list-item")).indexOf(selected);
+      if(index>=0)sphere.setActive(browse[index].id);
     });
 
     li.appendChild(button);
     listGridEl.appendChild(li);
   });
 
-  // Empty state handling
   if (filtered.length === 0) {
     const liEmpty = document.createElement("li");
     liEmpty.className = "list-empty";
@@ -467,27 +476,20 @@ function renderProjectList(filterText = "") {
     listGridEl.appendChild(liEmpty);
   }
 
-  // Update headers and SR announcers
   listTitleEl.textContent = `PROJECTS / ${filtered.length}`;
   srAnnouncerEl.textContent = query
     ? `${filtered.length} project${filtered.length !== 1 ? "s" : ""} matching "${filterText}"`
     : `${filtered.length} projects`;
 
-  // Auto-focus single matches on the sphere
-  if (sphere) {
-    if (query && filtered.length === 1) {
-      sphere.setActive(filtered[0].id);
-    } else if (query && filtered.length !== 1) {
-      if (!activeProject) {
-        sphere.setActive(null);
-      }
-    }
+  if(sphere && isListOpen){
+    const first=(query || tagFilter) && filtered[0];
+    if(first)listGridEl.querySelector(".list-item").classList.add("search-match");
+    sphere.setActive(first?first.id:null);
+    listGridEl.scrollTop=0;
   }
 }
 
-
-// Bind Button Listeners
-btnListToggle.addEventListener("click", toggleListSheet);
+btnListToggle.addEventListener("click", ()=>toggleListSheet());
 btnListClose.addEventListener("click", closeListSheet);
 
 btnAboutToggle.addEventListener("click", () => {
@@ -505,19 +507,93 @@ btnPreviewRetry.addEventListener("click", () => {
 });
 btnPreviewFullscreen.addEventListener("click", toggleFullscreen);
 
-btnOnboardDismiss.addEventListener("click", dismissOnboarding);
-
-// Bind search input listener
 listSearchInput.addEventListener("input", (e) => {
+  cycleKey="";cycleTarget=null;
   renderProjectList(e.target.value);
 });
 
-// Bind Global Keyboard Events
+let cycleKey="",cycleTarget=null;
+function jumpToMatch(letter){
+  const candidates=isListOpen?browse:projects;
+  const matches=candidates.filter(p=>p.text.toLowerCase().includes(letter));
+  matches.sort((a,b)=>Number(b.text.toLowerCase().startsWith(letter))-Number(a.text.toLowerCase().startsWith(letter)));
+  const i=cycleKey===letter?matches.indexOf(cycleTarget):-1;
+  cycleKey=letter;
+  cycleTarget=matches.length?matches[(i+1)%matches.length]:null;
+  if(!cycleTarget){srAnnouncerEl.textContent="No project for "+letter;return;}
+  const item=isListOpen?listGridEl.querySelectorAll(".list-item")[browse.indexOf(cycleTarget)]:sphere.points[cycleTarget.id].element;
+  item.focus({preventScroll:!isListOpen});
+  sphere.setActive(cycleTarget.id);
+  srAnnouncerEl.textContent=cycleTarget.text+" · "+(matches.indexOf(cycleTarget)+1)+" of "+matches.length;
+}
+
+function navigatePortfolio(e){
+  if(!sphere || e.altKey || e.metaKey || e.ctrlKey || e.isComposing)return;
+  let key=e.key;
+  if(!e.target.matches("input,textarea,[contenteditable=true]")){
+    if(e.shiftKey && key.toLowerCase()==="l"){
+      e.preventDefault();if(!e.repeat)toggleListSheet();return;
+    }
+    if(!isAboutOpen && !activeProject && /^[a-z0-9]$/i.test(key)){
+      e.preventDefault();if(!e.repeat)jumpToMatch(key.toLowerCase());return;
+    }
+    cycleKey="";cycleTarget=null;
+    if(key==="[" || key==="]"){
+      e.preventDefault();
+      if(activeProject){step(key==="]"?1:-1);return;}
+      key=key==="]"?"ArrowRight":"ArrowLeft";
+    }
+  }
+  const arrows=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
+  if(isListOpen){
+    const items=Array.from(listGridEl.querySelectorAll(".list-item"));
+    const i=items.indexOf(e.target);
+    if(key==="/" && e.target!==listSearchInput){e.preventDefault();listSearchInput.focus();listSearchInput.select();return;}
+    if(e.target===listSearchInput){
+      if(!items.length)return;
+      if(key==="Enter"){e.preventDefault();items[0].click();}
+      if(key==="ArrowDown"||key==="ArrowUp"){e.preventDefault();items[key==="ArrowDown"?0:items.length-1].focus();}
+      return;
+    }
+    if(!arrows.includes(key)&&key!=="Home"&&key!=="End")return;
+    e.preventDefault();
+    if(e.target.closest("#tags")){
+      const filters=Array.from(document.querySelectorAll("#tags button"));
+      const j=filters.indexOf(e.target);
+      if(key==="ArrowDown")items[0]?.focus();
+      else if(key==="ArrowUp")listSearchInput.focus();
+      else filters[key==="Home"?0:key==="End"?filters.length-1:(j+(key==="ArrowRight"?1:-1)+filters.length)%filters.length].focus();
+      return;
+    }
+    if(i<0){items[0]?.focus();return;}
+    const cols=getComputedStyle(listGridEl).gridTemplateColumns.split(" ").length;
+    const n=items.length;
+    if(key==="ArrowUp" && i<cols){listSearchInput.focus();return;}
+    const next={Home:0,End:n-1,ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,ArrowUp:i-cols,ArrowDown:Math.min(i+cols,n-1)};
+    items[next[key]].focus();
+    return;
+  }
+  if(activeProject || isAboutOpen || e.target.matches("input,textarea"))return;
+  if(arrows.includes(key)||key==="Home"||key==="End"){
+    e.preventDefault();
+    const nodes=Array.from(document.querySelectorAll(".node-link"));
+    const i=nodes.indexOf(e.target);
+    const backwards=key==="ArrowUp"||key==="ArrowLeft";
+    const idx=key==="Home"?0:key==="End"?nodes.length-1:i<0?(backwards?nodes.length-1:0):(i+(backwards?-1:1)+nodes.length)%nodes.length;
+    nodes[idx].focus({preventScroll:true});
+  }
+}
+window.addEventListener("keydown",navigatePortfolio);
+
 window.addEventListener("keydown", (e) => {
+  if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
   const isInput =
     e.target instanceof HTMLElement &&
     (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
 
+  if(!isInput && activeProject && ["ArrowRight","ArrowLeft"].includes(e.key)){e.preventDefault();step(e.key==="ArrowRight"?1:-1);}
+  if(!isInput && e.key==="/" && !isListOpen){e.preventDefault();toggleListSheet(true);}
+  if(!isInput && e.code==="Space"){e.preventDefault();if(!e.repeat)toggleOrbit();}
   if (e.key === "Escape") {
     if (isListOpen) {
       toggleListSheet();
@@ -528,7 +604,6 @@ window.addEventListener("keydown", (e) => {
     }
   }
 
-  // Q/X closes panel if not typing in input
   if (!isInput && (e.key === "q" || e.key === "Q" || e.key === "x" || e.key === "X")) {
     if (activeProject) {
       closePreviewPanel();
@@ -538,15 +613,15 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Init execution - fetch assets dynamically
 Promise.all([
-  fetch("pub/projects.json").then((res) => res.json()),
+  JSON.parse(document.getElementById("project-data").textContent),
   fetch("pub/about.md").then((res) => res.text()),
 ])
   .then(([projectsData, aboutMd]) => {
-    // Map JSON projects to full objects with safe URLs
+
     projects = projectsData.map((p, i) => ({
       id: i,
+      tags:p.tags,lastPushedAt:p.lastPushedAt,
       text: p.text,
       url: p.url,
       importance: p.importance || "medium",
@@ -558,30 +633,31 @@ Promise.all([
       embed: Boolean(p.demo && p.embed),
     }));
 
-    // Inject parsed about markdown
     const aboutMarkdownEl = document.querySelector(".about-markdown");
     if (aboutMarkdownEl) {
       aboutMarkdownEl.innerHTML = parseMarkdown(aboutMd, 1); // offset headings: h2→h3, h3→h4 to avoid clash with panel <h2> title
     }
 
-    // Initialize 3D Sphere Engine after loading projects
     sphere = new SphereEngine({
       canvas: document.getElementById("scene-canvas"),
       sceneEl: document.getElementById("scene-container"),
-      projects: projects,
+      projects: [...projects,{id:projects.length,text:"About Me",importance:"medium",profile:true}],
+      decorate:styleNode,onMotion:showMotion,
       connectionColor: connectionColor,
       onSelect: (point) => {
+        if(point.id===projects.length){openAboutPanel();return;}
         handleSelectProject(projects[point.id]);
       },
     });
 
-    initOnboarding();
-    renderProjectList();
+    showMotion();
+    sphere.mediaQuery.addEventListener("change", ev=>{sphere.setPaused(ev.matches);showMotion();});
+    setupTags();
     updateShellState();
   })
   .catch((err) => {
     console.error("Failed to initialize showcase:", err);
-    // Show visible error state instead of a silent blank page (H3)
+
     const initErrorEl = document.getElementById("init-error");
     if (initErrorEl) initErrorEl.classList.remove("hidden");
     const btnInitRetry = document.getElementById("btn-init-retry");

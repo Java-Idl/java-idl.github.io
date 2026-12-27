@@ -45,6 +45,6 @@ Amrita Vishwa Vidyapeetham, Chennai | 2023–2027
 
 ## Contact
 
-- **Email:** [javagarprasath.b@gmail.com](mailto:javagarprasath.b@gmail.com)
+- **Email:** [javagarprasath.b+pages@gmail.com](mailto:javagarprasath.b+pages@gmail.com)
 - **GitHub:** [Java-Idl](https://github.com/Java-Idl)
 - **LinkedIn:** [Javagar Prasath](https://linkedin.com/in/javagar-prasath)

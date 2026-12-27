@@ -1,57 +1,36 @@
-name: Deploy GitHub Pages (Minified JS)
-
+name: Deploy portfolio to GitHub Pages
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      - name: Prepare deploy artifact
+          node-version: '24'
+      - name: Refresh public repository activity
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          rsync -av --delete \
-            --exclude ".git/" \
-            --exclude ".github/" \
-            --exclude "dist/" \
-            ./ dist/
-
-      - name: Minify JavaScript
-        working-directory: dist
-        run: |
-          npm install --no-save terser
-          find . -type f -name "*.js" ! -name "*.min.js" -print0 | while IFS= read -r -d '' file; do
-            npx terser "$file" --compress --mangle --output "$file"
-          done
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+          cp -R fonts pub dist/
+          npx --yes esbuild@0.28.2 app.js --bundle --minify --format=esm --target=es2020 --outfile=dist/app.js
+          npx --yes esbuild@0.28.2 styles.css --minify --external:fonts/* --bundle --outfile=dist/styles.css
+          node scripts/refresh-activity.mjs --input index.html --output dist/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-
   deploy:
     environment:
       name: github-pages
@@ -59,6 +38,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
